@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html>
+
+<head>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/materialize/1.0.0/css/materialize.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+  <style>
+    .card {
+      padding: 20px;
+      height: 100%;
+    }
+
+    #gauge_div {
+      width: 120px;
+      height: 120px;
+      margin: 0 auto;
+    }
+  </style>
+</head>
+
+<body class="grey lighten-4">
+
+  <nav class="blue-grey darken-4">
+    <div class="nav-wrapper container">
+      <a href="#" class="brand-logo">V-Shape Monitor</a>
+    </div>
+  </nav>
+
+  <div class="container" style="margin-top: 20px;">
+    <div class="row">
+      <div class="col s12 m4">
+        <div class="card white center-align">
+          <span class="card-title">Current W/H Ratio</span>
+          <div id="gauge_div"></div>
+          <p id="ratio-status" class="bold"></p>
+        </div>
+      </div>
+
+      <div class="col s12 m8">
+        <div class="card white">
+          <span class="card-title">Velocity Delta</span>
+          <table class="highlight responsive-table">
+            <thead>
+              <tr>
+                <th>Metric</th>
+                <th>Start</th>
+                <th>Current</th>
+                <th>Change</th>
+              </tr>
+            </thead>
+            <tbody id="delta-body">
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <div class="row">
+      <div class="col s12">
+        <div class="card white">
+          <span class="card-title">V-Progress (Weight vs Waist)</span>
+          <canvas id="vProgressChart" height="100"></canvas>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // Load Google Gauges
+      google.charts.load('current', {'packages':['gauge']});
+      
+window.onload = function() {
+  console.log("Dashboard: Requesting data from server...");
+  
+  google.script.run
+    .withSuccessHandler(function(data) {
+       console.log("Success! Data received:", data);
+       renderDashboard(data);
+    })
+    .withFailureHandler(function(err) {
+       console.error("Server Error:", err.message);
+       alert("Failed to fetch data: " + err.message);
+    })
+    .getDashboardData();
+};
+
+      function renderDashboard(data) {
+        // Check if any data is actually coming out from the sheet
+        console.log("Full Data Array:", data);
+        console.table(data);
+        if (!data || data.length === 0) return;
+
+        const first = data[0];
+        const last = data[data.length - 1];
+
+        // 1. DELTA TABLE LOGIC
+        const metrics = [
+          { name: 'Weight (kg)', start: first[2], end: last[2] },
+          { name: 'Waist (cm)', start: first[3], end: last[3] },
+          { name: 'W/H Ratio', start: first[5], end: last[5] }
+        ];
+
+        let html = '';
+        metrics.forEach(m => {
+          const diff = (m.end - m.start).toFixed(2);
+          const color = diff <= 0 ? 'green-text' : 'red-text';
+          html += `<tr><td>${m.name}</td><td>${m.start}</td><td>${m.end}</td><td class="${color}">${diff}</td></tr>`;
+        });
+        document.getElementById('delta-body').innerHTML = html;
+
+        // 2. GAUGE LOGIC
+        google.charts.setOnLoadCallback(() => {
+          const gData = google.visualization.arrayToDataTable([
+            ['Label', 'Value'],
+            ['Ratio', last[5]]
+          ]);
+          const options = {
+            width: 120, height: 120,
+            redFrom: 0.53, redTo: 0.6,
+            yellowFrom: 0.47, yellowTo: 0.53,
+            greenFrom: 0.4, greenTo: 0.47,
+            min: 0.4, max: 0.6
+          };
+          const chart = new google.visualization.Gauge(document.getElementById('gauge_div'));
+          chart.draw(gData, options);
+        });
+
+        // 3. CHART.JS PROGRESS CHART
+        const ctx = document.getElementById('vProgressChart').getContext('2d');
+        new Chart(ctx, {
+          type: 'line',
+          data: {
+            labels: data.map(row => row[1]), // Dates
+            datasets: [{
+              label: 'Waist (cm)',
+              data: data.map(row => row[3]),
+              borderColor: '#26a69a',
+              yAxisID: 'yWaist'
+            }, {
+              label: 'Weight (kg)',
+              data: data.map(row => row[2]),
+              borderColor: '#546e7a',
+              yAxisID: 'yWeight'
+            }]
+          },
+          options: {
+            scales: {
+              yWaist: { type: 'linear', position: 'left', title: {display: true, text: 'Waist'} },
+              yWeight: { type: 'linear', position: 'right', title: {display: true, text: 'Weight'} }
+            }
+          }
+        });
+      }
+  </script>
+</body>
+
+</html>
